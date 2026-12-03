@@ -43,7 +43,8 @@ function formatDate(dateStr) {
 }
 
 function endTime(timeStr) {
-  return `${String(Number(timeStr.slice(0, 2)) + 1).padStart(2, "0")}:00`;
+  const nextHour = (Number(timeStr.slice(0, 2)) + 1) % 24;
+  return `${String(nextHour).padStart(2, "0")}:00`;
 }
 
 export function BookingPage({ currentUser, onSignOut }) {
@@ -94,7 +95,8 @@ export function BookingPage({ currentUser, onSignOut }) {
   const slots = useMemo(() => {
     if (!teren) return [];
     const startHour = parseInt((teren.OraDeschidere || "08:00:00").slice(0, 2), 10);
-    const endHour = parseInt((teren.OraInchidere || "22:00:00").slice(0, 2), 10);
+    const rawEndHour = parseInt((teren.OraInchidere || "22:00:00").slice(0, 2), 10);
+    const endHour = rawEndHour === 0 ? 24 : rawEndHour;
 
     const now = new Date();
     const isToday = date === toLocalDateStr(now);
@@ -102,9 +104,9 @@ export function BookingPage({ currentUser, onSignOut }) {
 
     const dayBookings = rezervari.filter(
       (r) =>
-        Number(r.TerenID) === Number(teren.TerenID) &&
-        r.Status !== "Anulata" &&
-        extractDateStr(r.OraStart) === date
+        Number(r.TerenID ?? r.terenid) === Number(teren.TerenID ?? teren.terenid) &&
+        (r.Status ?? r.status) !== "Anulata" &&
+        extractDateStr(r.OraStart ?? r.orastart) === date
     );
 
     const list = [];
@@ -116,16 +118,17 @@ export function BookingPage({ currentUser, onSignOut }) {
         list.push({ time: timeLabel, status: "busy", isPast: true });
         continue;
       }
-
       const overlapping = dayBookings.filter((b) => {
-        const bStart = extractHour(b.OraStart);
-        const bEnd = extractHour(b.OraFinal);
+        const bStart = extractHour(b.OraStart ?? b.orastart);
+        const bEnd = extractHour(b.OraFinal ?? b.orafinal);
         return h >= bStart && h < Math.max(bStart + 1, bEnd);
       });
 
-      const hasConfirmed = overlapping.some((b) => b.Status === "Confirmata");
+      const hasConfirmed = overlapping.some(
+        (b) => (b.Status ?? b.status) === "Confirmata"
+      );
       const waitlistCount = overlapping.filter(
-        (b) => b.Status === "In Asteptare"
+        (b) => (b.Status ?? b.status) === "In Asteptare"
       ).length;
 
       // Once a slot has a confirmed booking, turn it yellow (Listă așteptare)
@@ -158,6 +161,7 @@ export function BookingPage({ currentUser, onSignOut }) {
     setError("");
 
     try {
+      // Send plain local wall-clock strings so no UTC conversion happens
       const OraStart = `${date} ${selectedTime}:00`;
       const OraFinal = `${date} ${endTime(selectedTime)}:00`;
 
@@ -277,12 +281,12 @@ export function BookingPage({ currentUser, onSignOut }) {
                 <button
                   aria-pressed={selected}
                   className={`cs-slot ${selected
-                      ? "is-selected"
-                      : slot.status === "waiting"
-                        ? "is-waiting"
-                        : slot.status === "busy"
-                          ? "is-busy"
-                          : ""
+                    ? "is-selected"
+                    : slot.status === "waiting"
+                      ? "is-waiting"
+                      : slot.status === "busy"
+                        ? "is-busy"
+                        : ""
                     }`}
                   disabled={isDisabled}
                   key={slot.time}
