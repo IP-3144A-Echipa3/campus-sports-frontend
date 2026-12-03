@@ -10,6 +10,9 @@ import api from "./services/api";
 import { LoginPage } from "./pages/LoginPage";
 import { AppShell } from "./components/AppShell";
 import TerenForm from "./components/TerenForm";
+import { FacilitiesPage } from "./pages/FacilitiesPage";
+import { BookingPage } from "./pages/BookingPage";
+
 
 function AppContent() {
   const navigate = useNavigate();
