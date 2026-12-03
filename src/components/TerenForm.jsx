@@ -1,122 +1,319 @@
-import { useState } from 'react';
-import api from '../services/api';
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import {
+  BookingDetails,
+  FacilityStatus,
+  PageHeading,
+} from "./AppShell";
+import api from "../services/api";
 
 const initialState = {
-  Denumire: '',
-  OraDeschidere: '',
-  OraInchidere: '',
-  Sport: '',
-  TarifOrar: '',
+  Denumire: "",
+  OraDeschidere: "08:00",
+  OraInchidere: "22:00",
+  Sport: "",
+  TarifOrar: "",
   Disponibil: true,
 };
 
-function TerenForm() {
+const SPORT_SUGGESTIONS = [
+  "Fotbal",
+  "Tenis",
+  "Baschet",
+  "Volei",
+  "Handbal",
+  "Badminton",
+];
+
+function TerenForm({ onSuccess }) {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState(initialState);
-  const [successMessage, setSuccessMessage] = useState('');
-  const [errorMessage, setErrorMessage] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData((prev) => ({
       ...prev,
-      [name]: type === 'checkbox' ? checked : value,
+      [name]: type === "checkbox" ? checked : value,
     }));
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setSuccessMessage('');
-    setErrorMessage('');
+    setSuccessMessage("");
+    setErrorMessage("");
 
+    if (!formData.Denumire.trim() || !formData.Sport.trim()) {
+      setErrorMessage("Completează denumirea terenului și sportul.");
+      return;
+    }
+
+    setIsSubmitting(true);
     try {
-      await api.post('/terenuri', {
-        ...formData,
-        TarifOrar: Number(formData.TarifOrar),
-      });
-      setSuccessMessage('Terenul a fost adăugat cu succes!');
+      const payload = {
+        Denumire: formData.Denumire.trim(),
+        OraDeschidere:
+          formData.OraDeschidere.length === 5
+            ? ${formData.OraDeschidere}:00
+            : formData.OraDeschidere,
+        OraInchidere:
+          formData.OraInchidere.length === 5
+            ? ${formData.OraInchidere}:00
+            : formData.OraInchidere,
+        Sport: formData.Sport.trim(),
+        TarifOrar: Number(formData.TarifOrar) || 0,
+        Disponibil: Boolean(formData.Disponibil),
+      };
+
+      const res = await api.post("/terenuri", payload);
+      setSuccessMessage("Terenul a fost adăugat cu succes!");
       setFormData(initialState);
+
+      if (typeof onSuccess === "function") {
+        onSuccess(res.data);
+      }
     } catch (error) {
       console.error(error);
-      setErrorMessage('A apărut o eroare la adăugarea terenului.');
+      setErrorMessage(
+        error.response?.data?.error ||
+          "A apărut o eroare la adăugarea terenului."
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <div style={{ maxWidth: '400px' }}>
-      <h2>Adaugă teren nou</h2>
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: '10px' }}>
-          <label>Denumire</label><br />
-          <input
-            type="text"
-            name="Denumire"
-            value={formData.Denumire}
-            onChange={handleChange}
-            required
+    <div>
+      <button
+        className="cs-back-link"
+        onClick={() => navigate("/")}
+        type="button"
+      >
+        ‹ &nbsp;Înapoi la facilități
+      </button>
+
+      <div className="cs-booking-facility">
+        <div className="cs-facility-thumbnail" aria-hidden="true" />
+        <div className="cs-booking-facility-copy">
+          <PageHeading>Adaugă teren nou</PageHeading>
+          <p className="cs-page-subtitle">
+            Completează detaliile bazei sportive pentru a o publica în platformă
+          </p>
+        </div>
+        <FacilityStatus
+          status={formData.Disponibil ? "available" : "maintenance"}
+        />
+      </div>
+
+      <form className="cs-booking-layout" onSubmit={handleSubmit}>
+        <section
+          className="cs-booking-summary"
+          style={{ padding: "22px 24px" }}
+        >
+          <h2 className="cs-summary-heading">Informații generale</h2>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: "0 16px",
+            }}
+          >
+            <div>
+              <label className="cs-field-label" htmlFor="teren-denumire">
+                Denumire teren *
+              </label>
+              <input
+                className="cs-input"
+                id="teren-denumire"
+                name="Denumire"
+                onChange={handleChange}
+                placeholder="ex. Teren Sintetic 2"
+                required
+                type="text"
+                value={formData.Denumire}
+              />
+            </div>
+
+            <div>
+              <label className="cs-field-label" htmlFor="teren-sport">
+                Sport *
+              </label>
+              <input
+                className="cs-input"
+                id="teren-sport"
+                list="sport-options"
+                name="Sport"
+                onChange={handleChange}
+                placeholder="ex. Fotbal, Tenis, Baschet"
+                required
+                type="text"
+                value={formData.Sport}
+              />
+              <datalist id="sport-options">
+                {SPORT_SUGGESTIONS.map((sport) => (
+                  <option key={sport} value={sport} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label className="cs-field-label" htmlFor="teren-deschidere">
+                Ora deschidere *
+              </label>
+              <input
+                className="cs-input"
+                id="teren-deschidere"
+                name="OraDeschidere"
+                onChange={handleChange}
+                required
+                type="time"
+                value={formData.OraDeschidere}
+              />
+            </div>
+
+            <div>
+              <label className="cs-field-label" htmlFor="teren-inchidere">
+                Ora închidere *
+              </label>
+              <input
+                className="cs-input"
+                id="teren-inchidere"
+                name="OraInchidere"
+                onChange={handleChange}
+                required
+                type="time"
+                value={formData.OraInchidere}
+              />
+            </div>
+
+            <div>
+              <label className="cs-field-label" htmlFor="teren-tarif">
+                Tarif orar (RON) *
+              </label>
+              <input
+                className="cs-input"
+                id="teren-tarif"
+                min="0"
+                name="TarifOrar"
+                onChange={handleChange}
+                placeholder="ex. 150"
+                required
+                step="1"
+                type="number"
+                value={formData.TarifOrar}
+              />
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                paddingTop: "10px",
+              }}
+            >
+              <label
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "9px",
+                  fontSize: "13px",
+                  fontWeight: 500,
+                  color: "#0f172a",
+                  cursor: "pointer",
+                }}
+              >
+                <input
+                  checked={formData.Disponibil}
+                  name="Disponibil"
+                  onChange={handleChange}
+                  style={{
+                    width: "16px",
+                    height: "16px",
+                    accentColor: "#2563eb",
+                  }}
+                  type="checkbox"
+                />
+                <span>Disponibil imediat pentru rezervări</span>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <aside className="cs-booking-summary">
+          <h2 className="cs-summary-heading">Rezumat facilitate</h2>
+          <BookingDetails
+            rows={[
+              ["Denumire", formData.Denumire.trim() || "—"],
+              ["Sport", formData.Sport.trim() || "—"],
+              [
+                "Program",
+                formData.OraDeschidere && formData.OraInchidere
+                  ? ${formData.OraDeschidere} – ${formData.OraInchidere}
+                  : "—",
+              ],
+              [
+                "Tarif orar",
+                formData.TarifOrar !== ""
+                  ? ${Number(formData.TarifOrar).toFixed(2)} RON
+                  : "—",
+              ],
+              [
+                "Status inițial",
+                formData.Disponibil ? "Disponibil" : "Indisponibil",
+              ],
+            ]}
           />
-        </div>
 
-        <div style={{ marginBottom: '10px' }}>
-          <label>Ora deschidere</label><br />
-          <input
-            type="time"
-            name="OraDeschidere"
-            value={formData.OraDeschidere}
-            onChange={handleChange}
-            required
-          />
-        </div>
+          <p className="cs-booking-rule">
+            Intervalele orare de câte o oră vor fi generate automat între ora de
+            deschidere și ora de închidere configurate.
+          </p>
 
-        <div style={{ marginBottom: '10px' }}>
-          <label>Ora închidere</label><br />
-          <input
-            type="time"
-            name="OraInchidere"
-            value={formData.OraInchidere}
-            onChange={handleChange}
-            required
-          />
-        </div>
+          {errorMessage && (
+            <p className="cs-error cs-action-error" role="alert">
+              {errorMessage}
+            </p>
+          )}
 
-        <div style={{ marginBottom: '10px' }}>
-          <label>Sport</label><br />
-          <input
-            type="text"
-            name="Sport"
-            value={formData.Sport}
-            onChange={handleChange}
-            required
-          />
-        </div>
+          {successMessage && (
+            <div
+              className="cs-live-indicator"
+              role="status"
+              style={{
+                width: "100%",
+                justifyContent: "center",
+                padding: "8px 12px",
+                marginBottom: "10px",
+                borderRadius: "9px",
+              }}
+            >
+              <span className="cs-live-dot" />
+              {successMessage}
+            </div>
+          )}
 
-        <div style={{ marginBottom: '10px' }}>
-          <label>Tarif orar</label><br />
-          <input
-            type="number"
-            name="TarifOrar"
-            value={formData.TarifOrar}
-            onChange={handleChange}
-            required
-          />
-        </div>
+          <button
+            className="cs-button cs-button-primary cs-full-width"
+            disabled={isSubmitting}
+            type="submit"
+          >
+            {isSubmitting ? "Se salvează..." : "Adaugă teren"}
+          </button>
 
-        <div style={{ marginBottom: '10px' }}>
-          <label>
-            <input
-              type="checkbox"
-              name="Disponibil"
-              checked={formData.Disponibil}
-              onChange={handleChange}
-            />
-            {' '}Disponibil
-          </label>
-        </div>
-
-        <button type="submit">Adaugă teren</button>
+          <button
+            className="cs-button cs-button-secondary cs-full-width cs-waitlist-button"
+            disabled={isSubmitting}
+            onClick={() => navigate("/")}
+            type="button"
+          >
+            Anulează
+          </button>
+        </aside>
       </form>
-
-      {successMessage && <p style={{ color: 'green' }}>{successMessage}</p>}
-      {errorMessage && <p style={{ color: 'red' }}>{errorMessage}</p>}
     </div>
   );
 }
