@@ -6,10 +6,14 @@ import {
   Navigate,
   useNavigate,
 } from "react-router-dom";
+
 import api from "./services/api";
 import { LoginPage } from "./pages/LoginPage";
+import { FacilitiesPage } from "./pages/FacilitiesPage";
+import { BookingPage } from "./pages/BookingPage";
 import { ConfirmationPage } from "./pages/ConfirmationPage";
 import { ReservationsPage } from "./pages/ReservationsPage";
+import { NotificationsPage } from "./pages/NotificationsPage";
 import { AppShell } from "./components/AppShell";
 import TerenForm from "./components/TerenForm";
 
