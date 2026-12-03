@@ -15,6 +15,15 @@ function toLocalDateStr(dateInput) {
   ).padStart(2, "0")}`;
 }
 
+function extractDateStr(val) {
+  return String(val || "").slice(0, 10);
+}
+
+function extractHour(val) {
+  const match = String(val || "").match(/[T ](\d{2}):/);
+  return match ? parseInt(match[1], 10) : new Date(val).getHours();
+}
+
 function localToday() {
   return toLocalDateStr(new Date());
 }
@@ -34,7 +43,8 @@ function formatDate(dateStr) {
 }
 
 function endTime(timeStr) {
-  return `${String(Number(timeStr.slice(0, 2)) + 1).padStart(2, "0")}:00`;
+  const nextHour = (Number(timeStr.slice(0, 2)) + 1) % 24;
+  return `${String(nextHour).padStart(2, "0")}:00`;
 }
 
 export function BookingPage({ currentUser, onSignOut }) {
@@ -85,7 +95,8 @@ export function BookingPage({ currentUser, onSignOut }) {
   const slots = useMemo(() => {
     if (!teren) return [];
     const startHour = parseInt((teren.OraDeschidere || "08:00:00").slice(0, 2), 10);
-    const endHour = parseInt((teren.OraInchidere || "22:00:00").slice(0, 2), 10);
+    const rawEndHour = parseInt((teren.OraInchidere || "22:00:00").slice(0, 2), 10);
+    const endHour = rawEndHour === 0 ? 24 : rawEndHour;
 
     const now = new Date();
     const isToday = date === toLocalDateStr(now);
@@ -93,9 +104,9 @@ export function BookingPage({ currentUser, onSignOut }) {
 
     const dayBookings = rezervari.filter(
       (r) =>
-        Number(r.TerenID) === Number(teren.TerenID) &&
-        r.Status !== "Anulata" &&
-        toLocalDateStr(r.OraStart) === date
+        Number(r.TerenID ?? r.terenid) === Number(teren.TerenID ?? teren.terenid) &&
+        (r.Status ?? r.status) !== "Anulata" &&
+        extractDateStr(r.OraStart ?? r.orastart) === date
     );
 
     const list = [];
@@ -107,16 +118,17 @@ export function BookingPage({ currentUser, onSignOut }) {
         list.push({ time: timeLabel, status: "busy", isPast: true });
         continue;
       }
-
       const overlapping = dayBookings.filter((b) => {
-        const bStart = new Date(b.OraStart).getHours();
-        const bEnd = new Date(b.OraFinal).getHours();
+        const bStart = extractHour(b.OraStart ?? b.orastart);
+        const bEnd = extractHour(b.OraFinal ?? b.orafinal);
         return h >= bStart && h < Math.max(bStart + 1, bEnd);
       });
 
-      const hasConfirmed = overlapping.some((b) => b.Status === "Confirmata");
+      const hasConfirmed = overlapping.some(
+        (b) => (b.Status ?? b.status) === "Confirmata"
+      );
       const waitlistCount = overlapping.filter(
-        (b) => b.Status === "In Asteptare"
+        (b) => (b.Status ?? b.status) === "In Asteptare"
       ).length;
 
       // Once a slot has a confirmed booking, turn it yellow (Listă așteptare)
@@ -132,7 +144,7 @@ export function BookingPage({ currentUser, onSignOut }) {
   }, [teren, rezervari, date]);
 
   useEffect(() => {
-    const firstAvailable = slots.find((s) => s.status !== "past");
+    const firstAvailable = slots.find((s) => s.status !== "busy");
     setSelectedTime(firstAvailable ? firstAvailable.time : "");
   }, [slots]);
 
@@ -141,7 +153,7 @@ export function BookingPage({ currentUser, onSignOut }) {
     selectedSlot?.status === "busy" || selectedSlot?.status === "waiting";
 
   async function handleSubmitBooking(requestedStatus) {
-    if (!teren || !selectedTime || !currentUser || selectedSlot?.status === "past") {
+    if (!teren || !selectedTime || !currentUser || selectedSlot?.status === "busy") {
       return;
     }
 
@@ -149,9 +161,9 @@ export function BookingPage({ currentUser, onSignOut }) {
     setError("");
 
     try {
-      // Send proper ISO strings in local timezone so backend & DB match 1:1
-      const OraStart = new Date(`${date}T${selectedTime}:00`).toISOString();
-      const OraFinal = new Date(`${date}T${endTime(selectedTime)}:00`).toISOString();
+      // Send plain local wall-clock strings so no UTC conversion happens
+      const OraStart = `${date} ${selectedTime}:00`;
+      const OraFinal = `${date} ${endTime(selectedTime)}:00`;
 
       const res = await api.post("/rezervari", {
         UtilizatorID: Number(currentUser.UtilizatorID || currentUser.id),
@@ -268,15 +280,14 @@ export function BookingPage({ currentUser, onSignOut }) {
               return (
                 <button
                   aria-pressed={selected}
-                  className={`cs-slot ${
-                    selected
-                      ? "is-selected"
-                      : slot.status === "waiting"
-                        ? "is-waiting"
-                        : slot.status === "busy"
-                          ? "is-busy"
-                          : ""
-                  }`}
+                  className={`cs-slot ${selected
+                    ? "is-selected"
+                    : slot.status === "waiting"
+                      ? "is-waiting"
+                      : slot.status === "busy"
+                        ? "is-busy"
+                        : ""
+                    }`}
                   disabled={isDisabled}
                   key={slot.time}
                   onClick={() => setSelectedTime(slot.time)}
