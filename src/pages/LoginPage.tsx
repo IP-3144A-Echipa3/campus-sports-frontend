@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 
 interface LoginPageProps {
-  onSignIn: (email: string) => Promise<void> | void;
-  onSignUp: (data: { Nume: string; Email: string; Telefon: string; TipUser: string }) => Promise<void> | void;
+  onSignIn: (email: string, password: string) => Promise<void> | void;
+  onSignUp: (data: { Nume: string; Email: string; Telefon: string; TipUser: string; Parola: string }) => Promise<void> | void;
 }
 
 export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
@@ -22,9 +22,9 @@ export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
 
     try {
       if (isSigningUp) {
-        await onSignUp({ Nume: nume, Email: email, Telefon: telefon, TipUser: tipUser });
+        await onSignUp({ Nume: nume, Email: email, Telefon: telefon, TipUser: tipUser, Parola: password });
       } else {
-        await onSignIn(email);
+        await onSignIn(email, password);
       }
     } catch (submissionError: any) {
       setError(
@@ -116,8 +116,10 @@ export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
             autoComplete={isSigningUp ? "new-password" : "current-password"}
             className="cs-input"
             id="campus-password"
+            minLength={6}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
+            required
             type="password"
             value={password}
           />
