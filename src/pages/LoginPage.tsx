@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 
 interface LoginPageProps {
-  onSignIn: (email: string) => Promise<void> | void;
-  onSignUp: (data: { Nume: string; Email: string; Telefon: string; TipUser: string }) => Promise<void> | void;
+  onSignIn: (email: string, password: string) => Promise<void> | void;
+  onSignUp: (data: { Nume: string; Email: string; Telefon: string; TipUser: string; Parola: string }) => Promise<void> | void;
 }
 
 export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
@@ -18,21 +18,46 @@ export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setError("Te rugăm să introduci emailul și parola.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Parola trebuie să aibă minim 6 caractere.");
+      return;
+    }
+    if (isSigningUp && !nume.trim()) {
+      setError("Te rugăm să introduci numele complet.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       if (isSigningUp) {
-        await onSignUp({ Nume: nume, Email: email, Telefon: telefon, TipUser: tipUser });
+        await onSignUp({
+          Nume: nume.trim(),
+          Email: trimmedEmail,
+          Telefon: telefon.trim(),
+          TipUser: tipUser,
+          Parola: password,
+        });
       } else {
-        await onSignIn(email);
+        await onSignIn(trimmedEmail, password);
       }
     } catch (submissionError: any) {
-      setError(
-        submissionError?.response?.data?.error ||
-          (submissionError instanceof Error
-            ? submissionError.message
-            : "Nu am putut procesa solicitarea."),
-      );
+      const serverError = submissionError?.response?.data?.error;
+      if (serverError) {
+        setError(serverError);
+      } else if (submissionError?.isAxiosError) {
+        setError("Eroare de comunicare cu serverul. Încearcă din nou.");
+      } else if (submissionError instanceof Error && submissionError.message) {
+        setError(submissionError.message);
+      } else {
+        setError("Nu am putut procesa solicitarea.");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -116,8 +141,10 @@ export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
             autoComplete={isSigningUp ? "new-password" : "current-password"}
             className="cs-input"
             id="campus-password"
+            minLength={6}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
+            required
             type="password"
             value={password}
           />
