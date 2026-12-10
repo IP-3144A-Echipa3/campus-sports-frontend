@@ -15,8 +15,6 @@ import { NotificationsPage } from "./pages/NotificationsPage";
 import { ReservationsPage } from "./pages/ReservationsPage";
 import { AppShell } from "./components/AppShell";
 import TerenForm from "./components/TerenForm";
-import { FacilitiesPage } from "./pages/FacilitiesPage";
-import { BookingPage } from "./pages/BookingPage";
 
 
 function AppContent() {
@@ -45,8 +43,11 @@ function AppContent() {
     setCurrentUser(normalizedUser);
   };
 
-  const handleSignIn = async (email) => {
-    const res = await api.post("/utilizatori/login", { Email: email });
+  const handleSignIn = async (email, password) => {
+    const res = await api.post("/utilizatori/login", {
+      Email: email,
+      Parola: password,
+    });
     const user = extractUser(res.data);
 
     if (!user || !user.UtilizatorID) {
