@@ -31,12 +31,13 @@ function AppContent() {
   };
 
   const saveUserSession = (rawUser) => {
+    const { Parola: _ignoredParola, parola: _ignoredLowerParola, ...safeUser } = rawUser || {};
     const normalizedUser = {
-      ...rawUser,
-      id: rawUser.UtilizatorID,
-      name: rawUser.Nume,
-      email: rawUser.Email,
-      role: rawUser.TipUser,
+      ...safeUser,
+      id: safeUser.UtilizatorID,
+      name: safeUser.Nume,
+      email: safeUser.Email,
+      role: safeUser.TipUser,
     };
     localStorage.setItem("currentUser", JSON.stringify(normalizedUser));
     localStorage.setItem("user", JSON.stringify(normalizedUser));
@@ -45,7 +46,7 @@ function AppContent() {
 
   const handleSignIn = async (email, password) => {
     const res = await api.post("/utilizatori/login", {
-      Email: email,
+      Email: email.trim(),
       Parola: password,
     });
     const user = extractUser(res.data);
@@ -59,7 +60,13 @@ function AppContent() {
   };
 
   const handleSignUp = async (payload) => {
-    const res = await api.post("/utilizatori/register", payload);
+    const res = await api.post("/utilizatori/register", {
+      Nume: payload.Nume?.trim?.() ?? payload.Nume,
+      Email: payload.Email?.trim?.() ?? payload.Email,
+      Telefon: payload.Telefon?.trim?.() ?? payload.Telefon,
+      TipUser: payload.TipUser,
+      Parola: payload.Parola ?? payload.parola,
+    });
     const user = extractUser(res.data);
 
     if (!user || !user.UtilizatorID) {

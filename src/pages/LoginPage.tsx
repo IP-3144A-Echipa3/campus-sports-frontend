@@ -18,21 +18,46 @@ export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
+      setError("Te rugăm să introduci emailul și parola.");
+      return;
+    }
+    if (password.length < 6) {
+      setError("Parola trebuie să aibă minim 6 caractere.");
+      return;
+    }
+    if (isSigningUp && !nume.trim()) {
+      setError("Te rugăm să introduci numele complet.");
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       if (isSigningUp) {
-        await onSignUp({ Nume: nume, Email: email, Telefon: telefon, TipUser: tipUser, Parola: password });
+        await onSignUp({
+          Nume: nume.trim(),
+          Email: trimmedEmail,
+          Telefon: telefon.trim(),
+          TipUser: tipUser,
+          Parola: password,
+        });
       } else {
-        await onSignIn(email, password);
+        await onSignIn(trimmedEmail, password);
       }
     } catch (submissionError: any) {
-      setError(
-        submissionError?.response?.data?.error ||
-          (submissionError instanceof Error
-            ? submissionError.message
-            : "Nu am putut procesa solicitarea."),
-      );
+      const serverError = submissionError?.response?.data?.error;
+      if (serverError) {
+        setError(serverError);
+      } else if (submissionError?.isAxiosError) {
+        setError("Eroare de comunicare cu serverul. Încearcă din nou.");
+      } else if (submissionError instanceof Error && submissionError.message) {
+        setError(submissionError.message);
+      } else {
+        setError("Nu am putut procesa solicitarea.");
+      }
     } finally {
       setIsSubmitting(false);
     }

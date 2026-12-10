@@ -56,11 +56,11 @@ function TerenForm({ onSuccess }) {
         Denumire: formData.Denumire.trim(),
         OraDeschidere:
           formData.OraDeschidere.length === 5
-            ? ${formData.OraDeschidere}:00
+            ? `${formData.OraDeschidere}:00`
             : formData.OraDeschidere,
         OraInchidere:
           formData.OraInchidere.length === 5
-            ? ${formData.OraInchidere}:00
+            ? `${formData.OraInchidere}:00`
             : formData.OraInchidere,
         Sport: formData.Sport.trim(),
         TarifOrar: Number(formData.TarifOrar) || 0,
@@ -252,13 +252,13 @@ function TerenForm({ onSuccess }) {
               [
                 "Program",
                 formData.OraDeschidere && formData.OraInchidere
-                  ? ${formData.OraDeschidere} – ${formData.OraInchidere}
+                  ? `${formData.OraDeschidere} – ${formData.OraInchidere}`
                   : "—",
               ],
               [
                 "Tarif orar",
                 formData.TarifOrar !== ""
-                  ? ${Number(formData.TarifOrar).toFixed(2)} RON
+                  ? `${Number(formData.TarifOrar).toFixed(2)} RON`
                   : "—",
               ],
               [
