@@ -958,6 +958,44 @@ button:disabled {
   cursor: not-allowed;
 }
 
+.cs-password-field {
+  position: relative;
+  margin-bottom: 16px;
+}
+
+.cs-password-input {
+  margin-bottom: 0;
+  padding-right: 42px;
+}
+
+.cs-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64748b;
+  transform: translateY(-50%);
+  transition: color 120ms ease, background-color 120ms ease;
+}
+
+.cs-password-toggle:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.cs-password-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgb(37 99 235 / 35%);
+}
+
 .cs-forgot-link {
   justify-self: end;
   margin: 0 0 8px;

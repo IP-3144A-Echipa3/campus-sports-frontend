@@ -1,7 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
 import { AppShell, PageHeading } from "../components/AppShell";
+import { PasswordInput } from "../components/PasswordInput";
 import api from "../services/api";
+import {
+  PHONE_VALIDATION_ERROR,
+  validateOptionalPhone,
+} from "../utils/validation";
 
 interface UserSession {
   UtilizatorID?: number;
@@ -55,13 +60,21 @@ export function ProfilePage({
       return;
     }
 
+    const phoneCheck = validateOptionalPhone(telefon);
+    if (!phoneCheck.isValid) {
+      setProfileError(PHONE_VALIDATION_ERROR);
+      return;
+    }
+
     setIsSavingProfile(true);
     try {
       const res = await api.put(`/utilizatori/${userId}`, {
         Nume: trimmedNume,
-        Telefon: telefon.trim(),
+        Telefon: phoneCheck.normalized,
       });
       const updatedUser = res.data?.user || res.data;
+      setNume(updatedUser?.Nume ?? trimmedNume);
+      setTelefon(updatedUser?.Telefon ?? phoneCheck.normalized);
       onUserUpdated(updatedUser);
       setProfileSuccess("Datele profilului au fost actualizate cu succes.");
     } catch (err: any) {
@@ -216,44 +229,38 @@ export function ProfilePage({
             <label className="cs-field-label" htmlFor="profile-current-password">
               Parola curentă
             </label>
-            <input
+            <PasswordInput
               autoComplete="current-password"
-              className="cs-input"
               id="profile-current-password"
               onChange={(e) => setCurrentPassword(e.target.value)}
               placeholder="••••••••"
               required
-              type="password"
               value={currentPassword}
             />
 
             <label className="cs-field-label" htmlFor="profile-new-password">
               Parola nouă
             </label>
-            <input
+            <PasswordInput
               autoComplete="new-password"
-              className="cs-input"
               id="profile-new-password"
               minLength={6}
               onChange={(e) => setNewPassword(e.target.value)}
               placeholder="Minim 6 caractere"
               required
-              type="password"
               value={newPassword}
             />
 
             <label className="cs-field-label" htmlFor="profile-confirm-password">
               Confirmă parola nouă
             </label>
-            <input
+            <PasswordInput
               autoComplete="new-password"
-              className="cs-input"
               id="profile-confirm-password"
               minLength={6}
               onChange={(e) => setConfirmPassword(e.target.value)}
               placeholder="Repetă parola nouă"
               required
-              type="password"
               value={confirmPassword}
             />
 

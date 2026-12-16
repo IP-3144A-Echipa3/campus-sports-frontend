@@ -1,4 +1,9 @@
 import { useState, type FormEvent } from "react";
+import { PasswordInput } from "../components/PasswordInput";
+import {
+  PHONE_VALIDATION_ERROR,
+  validateOptionalPhone,
+} from "../utils/validation";
 
 interface LoginPageProps {
   onSignIn: (email: string, password: string) => Promise<void> | void;
@@ -33,6 +38,12 @@ export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
       return;
     }
 
+    const phoneCheck = validateOptionalPhone(telefon);
+    if (isSigningUp && !phoneCheck.isValid) {
+      setError(PHONE_VALIDATION_ERROR);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -40,7 +51,7 @@ export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
         await onSignUp({
           Nume: nume.trim(),
           Email: trimmedEmail,
-          Telefon: telefon.trim(),
+          Telefon: phoneCheck.normalized,
           TipUser: tipUser,
           Parola: password,
         });
@@ -142,15 +153,14 @@ export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
           <label className="cs-field-label" htmlFor="campus-password">
             Parolă
           </label>
-          <input
+          <PasswordInput
             autoComplete={isSigningUp ? "new-password" : "current-password"}
-            className="cs-input"
             id="campus-password"
+            key={isSigningUp ? "signup" : "login"}
             minLength={6}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
             required
-            type="password"
             value={password}
           />
 
