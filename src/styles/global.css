@@ -951,6 +951,13 @@ button:disabled {
   color: #94a3b8;
 }
 
+.cs-input:disabled,
+.cs-input[readonly] {
+  background: #f1f5f9;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
 .cs-forgot-link {
   justify-self: end;
   margin: 0 0 8px;
@@ -967,6 +974,27 @@ button:disabled {
   margin: 0 0 8px;
   color: #b91c1c;
   font-size: 12px;
+}
+
+.cs-form-success {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: #e7f8ef;
+  color: #15803d;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.cs-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+}
+
+.cs-profile-card {
+  padding: 22px 24px;
 }
 
 .cs-login-submit {
@@ -998,7 +1026,8 @@ button:disabled {
   }
 
   .cs-booking-layout,
-  .cs-reservations-layout {
+  .cs-reservations-layout,
+  .cs-profile-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1018,6 +1047,7 @@ button:disabled {
   .cs-nav {
     order: 3;
     width: 100%;
+    flex-wrap: wrap;
     justify-content: center;
   }
 

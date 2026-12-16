@@ -49,8 +49,13 @@ export function LoginPage({ onSignIn, onSignUp }: LoginPageProps) {
       }
     } catch (submissionError: any) {
       const serverError = submissionError?.response?.data?.error;
+      const status = submissionError?.response?.status;
       if (serverError) {
         setError(serverError);
+      } else if (status === 401) {
+        setError("Email sau parolă incorectă.");
+      } else if (status === 400) {
+        setError("Date invalide. Verifică emailul și parola.");
       } else if (submissionError?.isAxiosError) {
         setError("Eroare de comunicare cu serverul. Încearcă din nou.");
       } else if (submissionError instanceof Error && submissionError.message) {

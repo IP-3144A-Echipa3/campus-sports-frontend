@@ -19,6 +19,7 @@ export function AppShell({
     { id: "facilities", label: "Facilități", path: "/" },
     { id: "bookings", label: "Rezervările mele", path: "/rezervari" },
     { id: "notifications", label: "Notificări", path: "/notificari" },
+    ...(savedUser ? [{ id: "profile", label: "Profilul meu", path: "/profil" }] : []),
     ...(isAdmin ? [{ id: "admin", label: "Adaugă Teren", path: "/adauga-teren" }] : []),
   ];
 

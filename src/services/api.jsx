@@ -7,10 +7,13 @@ const api = axios.create({
   },
 });
 
-// Interceptor placeholder for JWT injection in future commits
+// Attach JWT from localStorage to outgoing requests
 api.interceptors.request.use((config) => {
-  // const token = localStorage.getItem('token');
-  // if (token) config.headers.Authorization = `Bearer ${token}`;
+  const token = localStorage.getItem('token');
+  if (token) {
+    config.headers = config.headers || {};
+    config.headers.Authorization = `Bearer ${token}`;
+  }
   return config;
 });
 

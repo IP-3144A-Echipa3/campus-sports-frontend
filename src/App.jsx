@@ -14,6 +14,7 @@ import { BookingPage } from "./pages/BookingPage";
 import { ConfirmationPage } from "./pages/ConfirmationPage";
 import { ReservationsPage } from "./pages/ReservationsPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { AppShell } from "./components/AppShell";
 import TerenForm from "./components/TerenForm";
 
@@ -50,12 +51,14 @@ function AppContent() {
       Email: email.trim(),
       Parola: password,
     });
+    const token = res.data?.token;
     const user = extractUser(res.data);
 
-    if (!user || !user.UtilizatorID) {
+    if (!token || !user || !user.UtilizatorID) {
       throw new Error("Răspuns invalid de la server la autentificare.");
     }
 
+    localStorage.setItem("token", token);
     saveUserSession(user);
     navigate("/");
   };
@@ -68,17 +71,20 @@ function AppContent() {
       TipUser: payload.TipUser,
       Parola: payload.Parola ?? payload.parola,
     });
+    const token = res.data?.token;
     const user = extractUser(res.data);
 
-    if (!user || !user.UtilizatorID) {
+    if (!token || !user || !user.UtilizatorID) {
       throw new Error("Răspuns invalid de la server la înregistrare.");
     }
 
+    localStorage.setItem("token", token);
     saveUserSession(user);
     navigate("/");
   };
 
   const handleSignOut = () => {
+    localStorage.removeItem("token");
     localStorage.removeItem("currentUser");
     localStorage.removeItem("user");
     setCurrentUser(null);
@@ -152,6 +158,22 @@ function AppContent() {
           currentUser ? (
             <NotificationsPage
               currentUser={currentUser}
+              onSignOut={handleSignOut}
+            />
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+
+      <Route
+        path="/profil"
+        element={
+          currentUser ? (
+            <ProfilePage
+              key={currentUser.UtilizatorID ?? currentUser.id}
+              currentUser={currentUser}
+              onUserUpdated={saveUserSession}
               onSignOut={handleSignOut}
             />
           ) : (
