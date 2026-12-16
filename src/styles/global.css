@@ -86,6 +86,9 @@ button:disabled {
 }
 
 .cs-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 5px 10px;
   border: 0;
   border-radius: 999px;
@@ -93,6 +96,21 @@ button:disabled {
   color: #64748b;
   font-size: 13px;
   white-space: nowrap;
+}
+
+.cs-nav-badge {
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
 }
 
 .cs-nav-link.is-active {
@@ -856,6 +874,44 @@ button:disabled {
   margin-top: 18px;
 }
 
+.cs-notifications-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cs-notification-row {
+  align-items: center;
+  padding: 12px 14px;
+  border: 1px solid #eef2f6;
+  border-radius: 10px;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.cs-notification-row.is-unread {
+  border-color: #dbeafe;
+  background: #f8fbff;
+}
+
+.cs-notification-row.is-unread .cs-notification-content span {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.cs-notification-row.is-read {
+  background: #fff;
+  opacity: 0.78;
+}
+
+.cs-notification-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.cs-mark-read-btn {
+  flex-shrink: 0;
+}
+
 .cs-empty-card,
 .cs-empty-state,
 .cs-message {
@@ -1135,6 +1191,15 @@ button:disabled {
 
   .cs-reservation-row {
     flex-wrap: wrap;
+  }
+
+  .cs-notifications-page-heading,
+  .cs-notification-row {
+    flex-wrap: wrap;
+  }
+
+  .cs-mark-read-btn {
+    margin-left: 18px;
   }
 
   .cs-reservation-actions {

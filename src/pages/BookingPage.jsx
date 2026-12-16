@@ -57,10 +57,12 @@ export function BookingPage({ currentUser, onSignOut }) {
   const [date, setDate] = useState(initialDate);
   const [teren, setTeren] = useState(null);
   const [rezervari, setRezervari] = useState([]);
+  const [myWaitlist, setMyWaitlist] = useState([]);
   const [selectedTime, setSelectedTime] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [waitlistSuccess, setWaitlistSuccess] = useState("");
 
   async function loadFacilityAndBookings() {
     if (!activeId) {
@@ -72,12 +74,20 @@ export function BookingPage({ currentUser, onSignOut }) {
     setIsLoading(true);
     setError("");
     try {
-      const [terenRes, rezRes] = await Promise.all([
+      const userId = currentUser?.UtilizatorID || currentUser?.id;
+      const requests = [
         api.get(`/terenuri/${activeId}`),
         api.get("/rezervari"),
-      ]);
+      ];
+      if (userId && localStorage.getItem("token")) {
+        requests.push(api.get(`/waitlist/user/${userId}`).catch(() => ({ data: [] })));
+      }
+      const [terenRes, rezRes, waitlistRes] = await Promise.all(requests);
       setTeren(terenRes.data);
       setRezervari(rezRes.data);
+      if (waitlistRes && Array.isArray(waitlistRes.data)) {
+        setMyWaitlist(waitlistRes.data);
+      }
     } catch (err) {
       console.error(err);
       setError(
@@ -127,24 +137,31 @@ export function BookingPage({ currentUser, onSignOut }) {
       const hasConfirmed = overlapping.some(
         (b) => (b.Status ?? b.status) === "Confirmata"
       );
+      const bookedByMe = overlapping.some(
+        (b) =>
+          (b.Status ?? b.status) === "Confirmata" &&
+          Number(b.UtilizatorID ?? b.utilizatorid) ===
+            Number(currentUser?.UtilizatorID || currentUser?.id)
+      );
       const waitlistCount = overlapping.filter(
         (b) => (b.Status ?? b.status) === "In Asteptare"
       ).length;
 
-      // Once a slot has a confirmed booking, turn it yellow (Listă așteptare)
-      // Cap waitlist at 3 people; beyond that, mark it fully grey (Ocupat)
+      // Once a slot has a confirmed booking, mark it occupied / eligible for waitlist
       let status = "available";
       if (hasConfirmed) {
         status = waitlistCount >= 3 ? "busy" : "waiting";
       }
 
-      list.push({ time: timeLabel, status, isPast: false });
+      list.push({ time: timeLabel, status, isPast: false, bookedByMe });
     }
     return list;
-  }, [teren, rezervari, date]);
+  }, [teren, rezervari, date, currentUser]);
 
   useEffect(() => {
-    const firstAvailable = slots.find((s) => s.status !== "busy");
+    const firstAvailable =
+      slots.find((s) => !s.isPast && s.status === "available") ||
+      slots.find((s) => !s.isPast);
     setSelectedTime(firstAvailable ? firstAvailable.time : "");
   }, [slots]);
 
@@ -152,13 +169,22 @@ export function BookingPage({ currentUser, onSignOut }) {
   const isSlotOccupied =
     selectedSlot?.status === "busy" || selectedSlot?.status === "waiting";
 
+  const activeWaitlistEntry = myWaitlist.find(
+    (entry) =>
+      Number(entry.TerenID) === Number(teren?.TerenID) &&
+      entry.DataRezervare === date &&
+      entry.OraInceput === selectedTime &&
+      entry.Status === "InAsteptare"
+  );
+
   async function handleSubmitBooking(requestedStatus) {
-    if (!teren || !selectedTime || !currentUser || selectedSlot?.status === "busy") {
+    if (!teren || !selectedTime || !currentUser || selectedSlot?.isPast) {
       return;
     }
 
     setIsSubmitting(true);
     setError("");
+    setWaitlistSuccess("");
 
     try {
       // Send plain local wall-clock strings so no UTC conversion happens
@@ -172,6 +198,8 @@ export function BookingPage({ currentUser, onSignOut }) {
         OraFinal,
         Status: requestedStatus,
       });
+
+      window.dispatchEvent(new CustomEvent("cs:notifications-updated"));
 
       navigate("/confirmare", {
         state: {
@@ -191,6 +219,59 @@ export function BookingPage({ currentUser, onSignOut }) {
         err.response?.data?.error || "Nu am putut salva rezervarea."
       );
       await loadFacilityAndBookings();
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleJoinWaitlist() {
+    if (!teren || !selectedTime || !currentUser || selectedSlot?.isPast) {
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError("");
+    setWaitlistSuccess("");
+
+    try {
+      const res = await api.post("/waitlist", {
+        TerenID: Number(teren.TerenID),
+        DataRezervare: date,
+        OraInceput: selectedTime,
+        OraSfarsit: endTime(selectedTime),
+      });
+      setMyWaitlist((prev) => [res.data, ...prev]);
+      setWaitlistSuccess(
+        "Ai fost adăugat pe lista de așteptare. Te vom notifica automat dacă locul se eliberează."
+      );
+    } catch (err) {
+      setError(
+        err.response?.data?.error ||
+          "Nu am putut înregistra înscrierea pe lista de așteptare."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleLeaveWaitlist() {
+    if (!activeWaitlistEntry) return;
+
+    setIsSubmitting(true);
+    setError("");
+    setWaitlistSuccess("");
+
+    try {
+      await api.delete(`/waitlist/${activeWaitlistEntry.AsteptareID}`);
+      setMyWaitlist((prev) =>
+        prev.filter((item) => item.AsteptareID !== activeWaitlistEntry.AsteptareID)
+      );
+      setWaitlistSuccess("Ai părăsit lista de așteptare pentru acest interval.");
+    } catch (err) {
+      setError(
+        err.response?.data?.error ||
+          "Nu am putut anula înscrierea pe lista de așteptare."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -247,7 +328,11 @@ export function BookingPage({ currentUser, onSignOut }) {
                   aria-pressed={date === day}
                   className={`cs-date-option ${date === day ? "is-selected" : ""}`}
                   key={day}
-                  onClick={() => setDate(day)}
+                  onClick={() => {
+                    setDate(day);
+                    setError("");
+                    setWaitlistSuccess("");
+                  }}
                   type="button"
                 >
                   <span>
@@ -275,7 +360,7 @@ export function BookingPage({ currentUser, onSignOut }) {
           <div className="cs-slot-grid">
             {slots.map((slot) => {
               const selected = slot.time === selectedTime;
-              const isDisabled = slot.status === "busy";
+              const isDisabled = slot.isPast || !teren.Disponibil;
 
               return (
                 <button
@@ -290,7 +375,11 @@ export function BookingPage({ currentUser, onSignOut }) {
                     }`}
                   disabled={isDisabled}
                   key={slot.time}
-                  onClick={() => setSelectedTime(slot.time)}
+                  onClick={() => {
+                    setSelectedTime(slot.time);
+                    setError("");
+                    setWaitlistSuccess("");
+                  }}
                   type="button"
                 >
                   <strong>{slot.time}</strong>
@@ -339,6 +428,12 @@ export function BookingPage({ currentUser, onSignOut }) {
             </p>
           )}
 
+          {waitlistSuccess && (
+            <p className="cs-form-success" role="status">
+              {waitlistSuccess}
+            </p>
+          )}
+
           {!isSlotOccupied ? (
             <button
               className="cs-button cs-button-primary cs-full-width"
@@ -346,22 +441,45 @@ export function BookingPage({ currentUser, onSignOut }) {
                 isSubmitting ||
                 !selectedTime ||
                 !teren.Disponibil ||
-                selectedSlot?.status === "past"
+                selectedSlot?.isPast
               }
               onClick={() => handleSubmitBooking("Confirmata")}
               type="button"
             >
               {isSubmitting ? "Se rezervă..." : "Confirmă rezervarea"}
             </button>
+          ) : selectedSlot?.bookedByMe ? (
+            <p className="cs-booking-rule" style={{ marginBottom: 0 }}>
+              Acest interval este deja rezervat de tine. Îl poți gestiona din{" "}
+              <strong>Rezervările mele</strong>.
+            </p>
           ) : (
-            <button
-              className="cs-button cs-button-secondary cs-full-width"
-              disabled={isSubmitting || !selectedTime || !teren.Disponibil}
-              onClick={() => handleSubmitBooking("In Asteptare")}
-              type="button"
-            >
-              {isSubmitting ? "Se adaugă..." : "Intră pe lista de așteptare"}
-            </button>
+            <>
+              <button
+                className="cs-button cs-button-secondary cs-full-width"
+                disabled={
+                  isSubmitting ||
+                  !selectedTime ||
+                  !teren.Disponibil ||
+                  selectedSlot?.isPast
+                }
+                onClick={handleJoinWaitlist}
+                type="button"
+              >
+                {isSubmitting ? "Se adaugă..." : "Intră pe lista de așteptare"}
+              </button>
+
+              {activeWaitlistEntry && (
+                <button
+                  className="cs-button cs-button-secondary cs-full-width cs-waitlist-button"
+                  disabled={isSubmitting}
+                  onClick={handleLeaveWaitlist}
+                  type="button"
+                >
+                  Renunță la lista de așteptare
+                </button>
+              )}
+            </>
           )}
         </aside>
       </div>

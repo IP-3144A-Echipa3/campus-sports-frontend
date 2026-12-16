@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import api from "../services/api";
 
 export function AppShell({
   currentUser,
@@ -10,10 +12,44 @@ export function AppShell({
 
   const savedUser =
     currentUser || JSON.parse(localStorage.getItem("currentUser") || "null");
+  const userId = savedUser?.UtilizatorID ?? savedUser?.id;
   const isAdmin = savedUser?.TipUser === "Admin";
   const userLabel = savedUser
     ? `${savedUser.Nume} (${savedUser.TipUser})`
     : "Vizitator";
+
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  useEffect(() => {
+    if (!userId || !localStorage.getItem("token")) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function fetchUnreadCount() {
+      try {
+        const res = await api.get(`/notificari/user/${userId}`);
+        if (!cancelled && Array.isArray(res.data)) {
+          setUnreadCount(res.data.filter((item) => !item.Citita).length);
+        }
+      } catch {
+        // Keep existing badge state on transient errors
+      }
+    }
+
+    fetchUnreadCount();
+    const intervalId = window.setInterval(fetchUnreadCount, 15000);
+    window.addEventListener("cs:notifications-updated", fetchUnreadCount);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+      window.removeEventListener("cs:notifications-updated", fetchUnreadCount);
+    };
+  }, [userId, location.pathname]);
+
+  const displayedUnreadCount = userId ? unreadCount : 0;
 
   const navigation = [
     { id: "facilities", label: "Facilități", path: "/" },
@@ -47,7 +83,15 @@ export function AppShell({
               type="button"
               onClick={() => navigate(item.path)}
             >
-              {item.label}
+              <span>{item.label}</span>
+              {item.id === "notifications" && displayedUnreadCount > 0 && (
+                <span
+                  aria-label={`${displayedUnreadCount} notificări necitite`}
+                  className="cs-nav-badge"
+                >
+                  {displayedUnreadCount}
+                </span>
+              )}
             </button>
           ))}
         </nav>
