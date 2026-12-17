@@ -15,6 +15,7 @@ import { ConfirmationPage } from "./pages/ConfirmationPage";
 import { ReservationsPage } from "./pages/ReservationsPage";
 import { NotificationsPage } from "./pages/NotificationsPage";
 import { ProfilePage } from "./pages/ProfilePage";
+import { AdminAnalyticsPage } from "./pages/AdminAnalyticsPage";
 import { AppShell } from "./components/AppShell";
 import TerenForm from "./components/TerenForm";
 
@@ -187,8 +188,35 @@ function AppContent() {
         element={
           currentUser?.TipUser === "Admin" ? (
             <AppShell currentUser={currentUser} onSignOut={handleSignOut}>
-              <TerenForm />
+              <TerenForm key="create" />
             </AppShell>
+          ) : (
+            <Navigate to="/" replace />
+          )
+        }
+      />
+
+      <Route
+        path="/editeaza-teren/:id"
+        element={
+          currentUser?.TipUser === "Admin" ? (
+            <AppShell currentUser={currentUser} onSignOut={handleSignOut}>
+              <TerenForm key="edit" />
+            </AppShell>
+          ) : (
+            <Navigate to="/" replace />
+          )
+        }
+      />
+
+      <Route
+        path="/admin/statistici"
+        element={
+          currentUser?.TipUser === "Admin" ? (
+            <AdminAnalyticsPage
+              currentUser={currentUser}
+              onSignOut={handleSignOut}
+            />
           ) : (
             <Navigate to="/" replace />
           )

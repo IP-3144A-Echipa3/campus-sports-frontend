@@ -24,14 +24,15 @@ function formatTimeShort(timeStr) {
 
 function calculateSlotStats(teren, rezervari, selectedDate) {
   const startHour = parseInt((teren.OraDeschidere || "08:00:00").slice(0, 2), 10);
-  const endHour = parseInt((teren.OraInchidere || "22:00:00").slice(0, 2), 10);
+  const rawEndHour = parseInt((teren.OraInchidere || "22:00:00").slice(0, 2), 10);
+  const endHour = rawEndHour === 0 ? 24 : rawEndHour;
   const totalSlots = Math.max(0, endHour - startHour);
 
   const dayBookings = rezervari.filter(
     (r) =>
       r.TerenID === teren.TerenID &&
       r.Status !== "Anulata" &&
-      r.OraStart.startsWith(selectedDate)
+      String(r.OraStart).startsWith(selectedDate)
   );
 
   // Count how many 1-hour slots are covered by confirmed bookings on selectedDate
@@ -52,10 +53,21 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
   const [rezervari, setRezervari] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [actionSuccess, setActionSuccess] = useState("");
 
   const [search, setSearch] = useState("");
   const [sportFilter, setSportFilter] = useState("Toate");
   const [date, setDate] = useState(localToday);
+
+  const [maintenanceTeren, setMaintenanceTeren] = useState(null);
+  const [maintenanceBlocks, setMaintenanceBlocks] = useState([]);
+  const [isLoadingBlocks, setIsLoadingBlocks] = useState(false);
+  const [blockDate, setBlockDate] = useState(localToday);
+  const [blockReason, setBlockReason] = useState("");
+  const [blockError, setBlockError] = useState("");
+  const [blockSuccess, setBlockSuccess] = useState("");
+  const [isSavingBlock, setIsSavingBlock] = useState(false);
 
   const isAdmin = currentUser?.TipUser === "Admin";
 
@@ -83,12 +95,103 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
   }, []);
 
   async function handleDeleteTeren(teren) {
+    setActionError("");
+    setActionSuccess("");
     if (!window.confirm(`Sigur dorești să ștergi "${teren.Denumire}"?`)) return;
     try {
-      await api.delete(`/terenuri/${teren.TerenID}`);
+      const res = await api.delete(`/terenuri/${teren.TerenID}`);
       setTerenuri((prev) => prev.filter((item) => item.TerenID !== teren.TerenID));
+      setActionSuccess(res.data?.message || "Terenul a fost șters cu succes.");
     } catch (err) {
-      alert(err.response?.data?.error || "Eroare la ștergerea terenului.");
+      setActionError(
+        err.response?.data?.error || "Eroare la ștergerea terenului."
+      );
+    }
+  }
+
+  async function openMaintenanceModal(teren) {
+    setMaintenanceTeren(teren);
+    setMaintenanceBlocks([]);
+    setBlockDate(localToday());
+    setBlockReason("");
+    setBlockError("");
+    setBlockSuccess("");
+    setIsLoadingBlocks(true);
+    try {
+      const res = await api.get(`/terenuri/${teren.TerenID}/maintenance`);
+      setMaintenanceBlocks(Array.isArray(res.data) ? res.data : []);
+    } catch (err) {
+      setBlockError(
+        err.response?.data?.error ||
+          "Nu am putut încărca datele de mentenanță."
+      );
+    } finally {
+      setIsLoadingBlocks(false);
+    }
+  }
+
+  function closeMaintenanceModal() {
+    setMaintenanceTeren(null);
+    setMaintenanceBlocks([]);
+    setBlockError("");
+    setBlockSuccess("");
+  }
+
+  async function handleAddMaintenanceBlock(e) {
+    e.preventDefault();
+    if (!maintenanceTeren) return;
+
+    setBlockError("");
+    setBlockSuccess("");
+
+    if (!blockDate) {
+      setBlockError("Te rugăm să selectezi o dată.");
+      return;
+    }
+
+    setIsSavingBlock(true);
+    try {
+      const res = await api.post(
+        `/terenuri/${maintenanceTeren.TerenID}/maintenance`,
+        {
+          DataBlocaj: blockDate,
+          Motiv: blockReason.trim() || "Mentenanță suprafață",
+        }
+      );
+      setMaintenanceBlocks((prev) =>
+        [...prev, res.data].sort((a, b) =>
+          String(a.DataBlocaj).localeCompare(String(b.DataBlocaj))
+        )
+      );
+      setBlockReason("");
+      setBlockSuccess("Data a fost blocată pentru mentenanță.");
+    } catch (err) {
+      setBlockError(
+        err.response?.data?.error ||
+          "Nu am putut bloca data pentru mentenanță."
+      );
+    } finally {
+      setIsSavingBlock(false);
+    }
+  }
+
+  async function handleRemoveMaintenanceBlock(blocajId) {
+    if (!maintenanceTeren) return;
+    setBlockError("");
+    setBlockSuccess("");
+    try {
+      await api.delete(
+        `/terenuri/${maintenanceTeren.TerenID}/maintenance/${blocajId}`
+      );
+      setMaintenanceBlocks((prev) =>
+        prev.filter((item) => item.BlocajID !== blocajId)
+      );
+      setBlockSuccess("Blocajul de mentenanță a fost eliminat.");
+    } catch (err) {
+      setBlockError(
+        err.response?.data?.error ||
+          "Nu am putut elimina blocajul de mentenanță."
+      );
     }
   }
 
@@ -196,6 +299,26 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
         </select>
       </div>
 
+      {actionError && (
+        <div className="cs-alert-error" role="alert">
+          <span>{actionError}</span>
+          <button
+            aria-label="Închide mesajul"
+            className="cs-alert-close"
+            onClick={() => setActionError("")}
+            type="button"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {actionSuccess && (
+        <p className="cs-form-success" role="status">
+          {actionSuccess}
+        </p>
+      )}
+
       {isLoading && (
         <p className="cs-message" role="status">
           Se încarcă facilitățile...
@@ -258,10 +381,17 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
                 <div className="cs-card-actions">
                   <button
                     className="cs-button cs-button-small cs-button-secondary"
-                    onClick={() => navigate(`/adauga-teren?edit=${teren.TerenID}`)}
+                    onClick={() => navigate(`/editeaza-teren/${teren.TerenID}`)}
                     type="button"
                   >
                     Editează
+                  </button>
+                  <button
+                    className="cs-button cs-button-small cs-button-secondary"
+                    onClick={() => openMaintenanceModal(teren)}
+                    type="button"
+                  >
+                    Mentenanță
                   </button>
                   <button
                     className="cs-button cs-button-small cs-button-danger"
@@ -281,6 +411,127 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
         <p className="cs-empty-state">
           Nu există facilități care să corespundă filtrelor selectate.
         </p>
+      )}
+
+      {maintenanceTeren && (
+        <div
+          className="cs-modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeMaintenanceModal();
+          }}
+          role="presentation"
+        >
+          <section
+            aria-labelledby="maintenance-modal-title"
+            aria-modal="true"
+            className="cs-modal-card"
+            role="dialog"
+          >
+            <div className="cs-modal-header">
+              <div>
+                <h2 className="cs-summary-heading" id="maintenance-modal-title" style={{ marginBottom: "4px" }}>
+                  Blocare mentenanță — {maintenanceTeren.Denumire}
+                </h2>
+                <p className="cs-page-subtitle">
+                  Blochează zile specifice în care terenul nu poate fi rezervat
+                </p>
+              </div>
+              <button
+                aria-label="Închide fereastra"
+                className="cs-button cs-button-small cs-button-secondary"
+                onClick={closeMaintenanceModal}
+                type="button"
+              >
+                Închide
+              </button>
+            </div>
+
+            <form className="cs-login-form" onSubmit={handleAddMaintenanceBlock}>
+              <div className="cs-maintenance-form-row">
+                <div>
+                  <label className="cs-field-label" htmlFor="maintenance-date">
+                    Dată blocată
+                  </label>
+                  <input
+                    className="cs-input"
+                    id="maintenance-date"
+                    min={localToday()}
+                    onChange={(e) => setBlockDate(e.target.value)}
+                    required
+                    type="date"
+                    value={blockDate}
+                  />
+                </div>
+                <div>
+                  <label className="cs-field-label" htmlFor="maintenance-reason">
+                    Motiv (opțional)
+                  </label>
+                  <input
+                    className="cs-input"
+                    id="maintenance-reason"
+                    onChange={(e) => setBlockReason(e.target.value)}
+                    placeholder="ex: Mentenanță suprafață"
+                    type="text"
+                    value={blockReason}
+                  />
+                </div>
+              </div>
+
+              {blockError && (
+                <p className="cs-form-error" role="alert">
+                  {blockError}
+                </p>
+              )}
+
+              {blockSuccess && (
+                <p className="cs-form-success" role="status">
+                  {blockSuccess}
+                </p>
+              )}
+
+              <button
+                className="cs-button cs-button-primary cs-full-width"
+                disabled={isSavingBlock}
+                type="submit"
+              >
+                {isSavingBlock ? "Se salvează..." : "Blochează data"}
+              </button>
+            </form>
+
+            <div className="cs-maintenance-list-wrap">
+              <h3 className="cs-section-heading" style={{ marginBottom: "10px" }}>
+                Date blocate programate
+              </h3>
+              {isLoadingBlocks ? (
+                <p className="cs-message">Se încarcă blocajele...</p>
+              ) : maintenanceBlocks.length === 0 ? (
+                <p className="cs-empty-state" style={{ paddingLeft: 0 }}>
+                  Nu există date blocate pentru acest teren.
+                </p>
+              ) : (
+                <ul className="cs-maintenance-list">
+                  {maintenanceBlocks.map((block) => (
+                    <li className="cs-maintenance-item" key={block.BlocajID}>
+                      <div>
+                        <strong>{String(block.DataBlocaj).slice(0, 10)}</strong>
+                        <span>{block.Motiv || "Mentenanță suprafață"}</span>
+                      </div>
+                      <button
+                        className="cs-button cs-button-small cs-button-danger"
+                        onClick={() =>
+                          handleRemoveMaintenanceBlock(block.BlocajID)
+                        }
+                        type="button"
+                      >
+                        Deblochează
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        </div>
       )}
     </AppShell>
   );

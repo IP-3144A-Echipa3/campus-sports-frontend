@@ -58,6 +58,7 @@ export function BookingPage({ currentUser, onSignOut }) {
   const [teren, setTeren] = useState(null);
   const [rezervari, setRezervari] = useState([]);
   const [myWaitlist, setMyWaitlist] = useState([]);
+  const [maintenanceBlocks, setMaintenanceBlocks] = useState([]);
   const [selectedTime, setSelectedTime] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -78,13 +79,17 @@ export function BookingPage({ currentUser, onSignOut }) {
       const requests = [
         api.get(`/terenuri/${activeId}`),
         api.get("/rezervari"),
+        api.get(`/terenuri/${activeId}/maintenance`).catch(() => ({ data: [] })),
       ];
       if (userId && localStorage.getItem("token")) {
         requests.push(api.get(`/waitlist/user/${userId}`).catch(() => ({ data: [] })));
       }
-      const [terenRes, rezRes, waitlistRes] = await Promise.all(requests);
+      const [terenRes, rezRes, maintenanceRes, waitlistRes] = await Promise.all(requests);
       setTeren(terenRes.data);
       setRezervari(rezRes.data);
+      setMaintenanceBlocks(
+        Array.isArray(maintenanceRes?.data) ? maintenanceRes.data : []
+      );
       if (waitlistRes && Array.isArray(waitlistRes.data)) {
         setMyWaitlist(waitlistRes.data);
       }
@@ -168,6 +173,9 @@ export function BookingPage({ currentUser, onSignOut }) {
   const selectedSlot = slots.find((s) => s.time === selectedTime);
   const isSlotOccupied =
     selectedSlot?.status === "busy" || selectedSlot?.status === "waiting";
+  const activeMaintenanceBlock = maintenanceBlocks.find(
+    (block) => String(block.DataBlocaj || "").slice(0, 10) === date
+  );
 
   const activeWaitlistEntry = myWaitlist.find(
     (entry) =>
@@ -178,7 +186,13 @@ export function BookingPage({ currentUser, onSignOut }) {
   );
 
   async function handleSubmitBooking(requestedStatus) {
-    if (!teren || !selectedTime || !currentUser || selectedSlot?.isPast) {
+    if (
+      !teren ||
+      !selectedTime ||
+      !currentUser ||
+      selectedSlot?.isPast ||
+      activeMaintenanceBlock
+    ) {
       return;
     }
 
@@ -225,7 +239,13 @@ export function BookingPage({ currentUser, onSignOut }) {
   }
 
   async function handleJoinWaitlist() {
-    if (!teren || !selectedTime || !currentUser || selectedSlot?.isPast) {
+    if (
+      !teren ||
+      !selectedTime ||
+      !currentUser ||
+      selectedSlot?.isPast ||
+      activeMaintenanceBlock
+    ) {
       return;
     }
 
@@ -296,11 +316,12 @@ export function BookingPage({ currentUser, onSignOut }) {
     );
   }
 
-  const facilityStatus = !teren.Disponibil
-    ? "maintenance"
-    : slots.some((s) => s.status === "available")
-      ? "available"
-      : "busy";
+  const facilityStatus =
+    !teren.Disponibil || activeMaintenanceBlock
+      ? "maintenance"
+      : slots.some((s) => s.status === "available")
+        ? "available"
+        : "busy";
 
   return (
     <AppShell currentUser={currentUser} onSignOut={onSignOut}>
@@ -357,10 +378,21 @@ export function BookingPage({ currentUser, onSignOut }) {
             Sloturi — {formatDate(date)}
           </h2>
 
+          {activeMaintenanceBlock && (
+            <div className="cs-maintenance-banner" role="alert">
+              <strong>Teren în mentenanță în această dată.</strong>{" "}
+              <span>
+                Motiv: {activeMaintenanceBlock.Motiv || "Mentenanță suprafață"}.
+                Rezervările sunt dezactivate pentru data selectată.
+              </span>
+            </div>
+          )}
+
           <div className="cs-slot-grid">
             {slots.map((slot) => {
               const selected = slot.time === selectedTime;
-              const isDisabled = slot.isPast || !teren.Disponibil;
+              const isDisabled =
+                slot.isPast || !teren.Disponibil || Boolean(activeMaintenanceBlock);
 
               return (
                 <button
@@ -441,6 +473,7 @@ export function BookingPage({ currentUser, onSignOut }) {
                 isSubmitting ||
                 !selectedTime ||
                 !teren.Disponibil ||
+                Boolean(activeMaintenanceBlock) ||
                 selectedSlot?.isPast
               }
               onClick={() => handleSubmitBooking("Confirmata")}
@@ -461,6 +494,7 @@ export function BookingPage({ currentUser, onSignOut }) {
                   isSubmitting ||
                   !selectedTime ||
                   !teren.Disponibil ||
+                  Boolean(activeMaintenanceBlock) ||
                   selectedSlot?.isPast
                 }
                 onClick={handleJoinWaitlist}

@@ -57,6 +57,7 @@ export function AppShell({
     { id: "notifications", label: "Notificări", path: "/notificari" },
     ...(savedUser ? [{ id: "profile", label: "Profilul meu", path: "/profil" }] : []),
     ...(isAdmin ? [{ id: "admin", label: "Adaugă Teren", path: "/adauga-teren" }] : []),
+    ...(isAdmin ? [{ id: "admin-stats", label: "Statistici Admin", path: "/admin/statistici" }] : []),
   ];
 
   const isActive = (path) =>
