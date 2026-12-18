@@ -1,13 +1,39 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AppShell, FacilityStatus, PageHeading } from "../components/AppShell";
-import api from "../services/api";
+import api, { resolveFacilityImageUrl } from "../services/api";
+
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_IMAGE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+const SPORT_ICONS = {
+  fotbal: "⚽",
+  tenis: "🎾",
+  baschet: "🏀",
+  volei: "🏐",
+  handbal: "🤾",
+  badminton: "🏸",
+};
+
+function getSportIcon(sport) {
+  const key = String(sport || "").trim().toLocaleLowerCase("ro");
+  return SPORT_ICONS[key] || "🏟️";
+}
 
 function localToday() {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(
     date.getDate()
   ).padStart(2, "0")}`;
+}
+
+function extractDateStr(val) {
+  return String(val || "").slice(0, 10);
+}
+
+function extractHour(val) {
+  const match = String(val || "").match(/[T ](\d{2}):/);
+  return match ? parseInt(match[1], 10) : new Date(val).getHours();
 }
 
 function formatDate(date) {
@@ -28,22 +54,31 @@ function calculateSlotStats(teren, rezervari, selectedDate) {
   const endHour = rawEndHour === 0 ? 24 : rawEndHour;
   const totalSlots = Math.max(0, endHour - startHour);
 
-  const dayBookings = rezervari.filter(
-    (r) =>
-      r.TerenID === teren.TerenID &&
-      r.Status !== "Anulata" &&
-      String(r.OraStart).startsWith(selectedDate)
-  );
+  const occupiedHours = new Set();
+  rezervari
+    .filter(
+      (r) =>
+        Number(r.TerenID) === Number(teren.TerenID) &&
+        r.Status !== "Anulata" &&
+        extractDateStr(r.OraStart) === selectedDate
+    )
+    .forEach((b) => {
+      const bStart = extractHour(b.OraStart);
+      let bEnd = extractHour(b.OraFinal);
+      const bStartDate = extractDateStr(b.OraStart);
+      const bEndDate = extractDateStr(b.OraFinal);
+      if (bEndDate && bStartDate && bEndDate > bStartDate) {
+        bEnd = 24;
+      } else if (bEnd <= bStart) {
+        bEnd = bStart + 1;
+      }
 
-  // Count how many 1-hour slots are covered by confirmed bookings on selectedDate
-  let bookedHours = 0;
-  dayBookings.forEach((b) => {
-    const bStart = new Date(b.OraStart).getHours();
-    const bEnd = new Date(b.OraFinal).getHours();
-    bookedHours += Math.max(1, bEnd - bStart);
-  });
+      for (let h = Math.max(startHour, bStart); h < Math.min(endHour, bEnd); h++) {
+        occupiedHours.add(h);
+      }
+    });
 
-  const availableSlots = Math.max(0, totalSlots - bookedHours);
+  const availableSlots = Math.max(0, totalSlots - occupiedHours.size);
   return { availableSlots, totalSlots };
 }
 
@@ -55,11 +90,13 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionSuccess, setActionSuccess] = useState("");
+  const [brokenImages, setBrokenImages] = useState({});
 
   const [search, setSearch] = useState("");
   const [sportFilter, setSportFilter] = useState("Toate");
   const [date, setDate] = useState(localToday);
 
+  // Maintenance modal state
   const [maintenanceTeren, setMaintenanceTeren] = useState(null);
   const [maintenanceBlocks, setMaintenanceBlocks] = useState([]);
   const [isLoadingBlocks, setIsLoadingBlocks] = useState(false);
@@ -69,7 +106,28 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
   const [blockSuccess, setBlockSuccess] = useState("");
   const [isSavingBlock, setIsSavingBlock] = useState(false);
 
+  // Quick Image Edit modal state (Admin)
+  const imageInputRef = useRef(null);
+  const [imageTeren, setImageTeren] = useState(null);
+  const [imageFile, setImageFile] = useState(null);
+  const [imageFilePreview, setImageFilePreview] = useState("");
+  const [imageUrlInput, setImageUrlInput] = useState("");
+  const [imageModalError, setImageModalError] = useState("");
+  const [imageModalPreviewBroken, setImageModalPreviewBroken] = useState(false);
+  const [isSavingImage, setIsSavingImage] = useState(false);
+
   const isAdmin = currentUser?.TipUser === "Admin";
+
+  useEffect(() => {
+    if (!imageFile) {
+      setImageFilePreview("");
+      return undefined;
+    }
+    const objUrl = URL.createObjectURL(imageFile);
+    setImageFilePreview(objUrl);
+    setImageModalPreviewBroken(false);
+    return () => URL.revokeObjectURL(objUrl);
+  }, [imageFile]);
 
   async function loadData() {
     setIsLoading(true);
@@ -106,6 +164,110 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
       setActionError(
         err.response?.data?.error || "Eroare la ștergerea terenului."
       );
+    }
+  }
+
+  function openImageModal(teren) {
+    setImageTeren(teren);
+    setImageFile(null);
+    setImageUrlInput(teren.ImagineUrl || "");
+    setImageModalError("");
+    setImageModalPreviewBroken(false);
+    if (imageInputRef.current) {
+      imageInputRef.current.value = "";
+    }
+  }
+
+  function closeImageModal() {
+    setImageTeren(null);
+    setImageFile(null);
+    setImageUrlInput("");
+    setImageModalError("");
+    setImageModalPreviewBroken(false);
+  }
+
+  function handleModalFileChange(e) {
+    const file = e.target.files?.[0];
+    setImageModalError("");
+    setImageModalPreviewBroken(false);
+
+    if (!file) {
+      setImageFile(null);
+      return;
+    }
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setImageModalError("Format invalid. Încarcă JPG, PNG sau WEBP.");
+      setImageFile(null);
+      e.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE_BYTES) {
+      setImageModalError("Imaginea depășește limita maximă de 5 MB.");
+      setImageFile(null);
+      e.target.value = "";
+      return;
+    }
+
+    setImageFile(file);
+  }
+
+  async function handleSaveImage(e) {
+    e.preventDefault();
+    if (!imageTeren) return;
+
+    setImageModalError("");
+    setActionError("");
+    setActionSuccess("");
+    setIsSavingImage(true);
+
+    try {
+      let res;
+      if (imageFile) {
+        const fd = new FormData();
+        fd.append("imagine", imageFile);
+        res = await api.put(`/terenuri/${imageTeren.TerenID}/imagine`, fd);
+      } else {
+        const payload = {
+          Denumire: imageTeren.Denumire,
+          OraDeschidere: imageTeren.OraDeschidere,
+          OraInchidere: imageTeren.OraInchidere,
+          Sport: imageTeren.Sport,
+          TarifOrar: Number(imageTeren.TarifOrar) || 0,
+          Disponibil: Boolean(imageTeren.Disponibil),
+          MaxOreConsecutive: Number(imageTeren.MaxOreConsecutive) || 2,
+          ImagineUrl: imageUrlInput.trim() || null,
+        };
+        res = await api.put(`/terenuri/${imageTeren.TerenID}`, payload);
+      }
+
+      const updated = res.data?.teren || res.data;
+      const newImageUrl =
+        updated && "ImagineUrl" in updated
+          ? updated.ImagineUrl
+          : imageUrlInput.trim() || null;
+
+      setTerenuri((prev) =>
+        prev.map((item) =>
+          item.TerenID === imageTeren.TerenID
+            ? { ...item, ImagineUrl: newImageUrl }
+            : item
+        )
+      );
+      setBrokenImages((prev) => {
+        const next = { ...prev };
+        delete next[imageTeren.TerenID];
+        return next;
+      });
+      setActionSuccess(`Imaginea pentru „${imageTeren.Denumire}” a fost actualizată.`);
+      closeImageModal();
+    } catch (err) {
+      setImageModalError(
+        err.response?.data?.error || "Nu am putut actualiza imaginea terenului."
+      );
+    } finally {
+      setIsSavingImage(false);
     }
   }
 
@@ -229,6 +391,9 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
     navigate(`/rezerva/${teren.TerenID}?date=${date}`);
   }
 
+  const modalPreviewUrl =
+    imageFilePreview || resolveFacilityImageUrl(imageUrlInput);
+
   return (
     <AppShell currentUser={currentUser} onSignOut={onSignOut}>
       {!currentUser && (
@@ -344,9 +509,38 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
               ? "available"
               : "busy";
 
+          const imgUrl = resolveFacilityImageUrl(teren.ImagineUrl);
+          const showRealImage = Boolean(imgUrl) && !brokenImages[teren.TerenID];
+          const maxOre = Number(teren.MaxOreConsecutive) || 2;
+
           return (
             <article className="cs-facility-card" key={teren.TerenID}>
-              <div className="cs-facility-image" aria-hidden="true" />
+              <div className="cs-facility-image">
+                {showRealImage ? (
+                  <img
+                    alt={teren.Denumire}
+                    className="cs-facility-img"
+                    loading="lazy"
+                    onError={() =>
+                      setBrokenImages((prev) => ({
+                        ...prev,
+                        [teren.TerenID]: true,
+                      }))
+                    }
+                    src={imgUrl}
+                  />
+                ) : (
+                  <div className="cs-facility-placeholder" aria-hidden="true">
+                    <span className="cs-facility-placeholder-icon">
+                      {getSportIcon(teren.Sport)}
+                    </span>
+                    <span className="cs-facility-placeholder-label">
+                      {teren.Sport || "Facilitate sportivă"}
+                    </span>
+                  </div>
+                )}
+              </div>
+
               <h2 className="cs-facility-title">{teren.Denumire}</h2>
               <p className="cs-facility-meta">
                 {teren.Sport} · Program {formatTimeShort(teren.OraDeschidere)}–
@@ -354,8 +548,11 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
                 <strong>{Number(teren.TarifOrar).toFixed(2)} RON/oră</strong>
               </p>
 
-              <div className="cs-facility-status">
+              <div className="cs-facility-badges-row">
                 <FacilityStatus status={computedStatus} />
+                <span className="cs-facility-limit-badge">
+                  Max. {maxOre} {maxOre === 1 ? "oră" : "ore"} / rezervare
+                </span>
               </div>
 
               <p className="cs-facility-availability">
@@ -379,6 +576,13 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
 
               {isAdmin && (
                 <div className="cs-card-actions">
+                  <button
+                    className="cs-button cs-button-small cs-button-secondary"
+                    onClick={() => openImageModal(teren)}
+                    type="button"
+                  >
+                    Editează imaginea
+                  </button>
                   <button
                     className="cs-button cs-button-small cs-button-secondary"
                     onClick={() => navigate(`/editeaza-teren/${teren.TerenID}`)}
@@ -413,6 +617,145 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
         </p>
       )}
 
+      {/* Modal rapid pentru actualizarea imaginii (Admin) */}
+      {imageTeren && (
+        <div
+          className="cs-modal-backdrop"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeImageModal();
+          }}
+          role="presentation"
+        >
+          <section
+            aria-labelledby="image-modal-title"
+            aria-modal="true"
+            className="cs-modal-card"
+            role="dialog"
+          >
+            <div className="cs-modal-header">
+              <div>
+                <h2
+                  className="cs-summary-heading"
+                  id="image-modal-title"
+                  style={{ marginBottom: "4px" }}
+                >
+                  Imagine teren — {imageTeren.Denumire}
+                </h2>
+                <p className="cs-page-subtitle">
+                  Încarcă o fotografie nouă (JPG, PNG, WEBP, max. 5 MB) sau actualizează URL-ul
+                </p>
+              </div>
+              <button
+                aria-label="Închide fereastra"
+                className="cs-button cs-button-small cs-button-secondary"
+                onClick={closeImageModal}
+                type="button"
+              >
+                Închide
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveImage} style={{ marginTop: "14px" }}>
+              <div className="cs-image-preview" style={{ height: "160px", width: "100%", marginBottom: "14px" }}>
+                {modalPreviewUrl && !imageModalPreviewBroken ? (
+                  <img
+                    alt={`Previzualizare ${imageTeren.Denumire}`}
+                    className="cs-image-preview-img"
+                    onError={() => setImageModalPreviewBroken(true)}
+                    src={modalPreviewUrl}
+                  />
+                ) : (
+                  <span className="cs-image-preview-empty">
+                    {imageModalPreviewBroken
+                      ? "Imaginea nu a putut fi încărcată"
+                      : "Fără imagine"}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ marginBottom: "12px" }}>
+                <label className="cs-field-label" htmlFor="modal-imagine-file">
+                  Fișier imagine nou
+                </label>
+                <input
+                  accept="image/png,image/jpeg,image/webp"
+                  className="cs-input cs-file-input"
+                  id="modal-imagine-file"
+                  onChange={handleModalFileChange}
+                  ref={imageInputRef}
+                  type="file"
+                />
+                {imageFile && (
+                  <p className="cs-image-file-note">
+                    Selectat: <strong>{imageFile.name}</strong> (
+                    {(imageFile.size / (1024 * 1024)).toFixed(2)} MB)
+                  </p>
+                )}
+              </div>
+
+              <div style={{ marginBottom: "12px" }}>
+                <label className="cs-field-label" htmlFor="modal-imagine-url">
+                  Sau URL imagine (opțional)
+                </label>
+                <input
+                  className="cs-input"
+                  id="modal-imagine-url"
+                  onChange={(e) => {
+                    setImageUrlInput(e.target.value);
+                    setImageModalPreviewBroken(false);
+                    setImageModalError("");
+                  }}
+                  placeholder="https://... sau /uploads/terenuri/..."
+                  type="text"
+                  value={imageUrlInput}
+                />
+              </div>
+
+              {imageModalError && (
+                <p className="cs-error cs-action-error" role="alert">
+                  {imageModalError}
+                </p>
+              )}
+
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", marginTop: "14px" }}>
+                <button
+                  className="cs-button cs-button-small cs-button-secondary"
+                  disabled={isSavingImage || (!imageFile && !imageUrlInput)}
+                  onClick={() => {
+                    setImageFile(null);
+                    setImageUrlInput("");
+                    setImageModalPreviewBroken(false);
+                    if (imageInputRef.current) imageInputRef.current.value = "";
+                  }}
+                  type="button"
+                >
+                  Elimină imaginea
+                </button>
+
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button
+                    className="cs-button cs-button-small cs-button-secondary"
+                    disabled={isSavingImage}
+                    onClick={closeImageModal}
+                    type="button"
+                  >
+                    Anulează
+                  </button>
+                  <button
+                    className="cs-button cs-button-small cs-button-primary"
+                    disabled={isSavingImage}
+                    type="submit"
+                  >
+                    {isSavingImage ? "Se salvează..." : "Salvează imaginea"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {/* Modal mentenanță */}
       {maintenanceTeren && (
         <div
           className="cs-modal-backdrop"
@@ -429,7 +772,11 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
           >
             <div className="cs-modal-header">
               <div>
-                <h2 className="cs-summary-heading" id="maintenance-modal-title" style={{ marginBottom: "4px" }}>
+                <h2
+                  className="cs-summary-heading"
+                  id="maintenance-modal-title"
+                  style={{ marginBottom: "4px" }}
+                >
                   Blocare mentenanță — {maintenanceTeren.Denumire}
                 </h2>
                 <p className="cs-page-subtitle">
@@ -446,39 +793,41 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
               </button>
             </div>
 
-            <form className="cs-login-form" onSubmit={handleAddMaintenanceBlock}>
-              <div className="cs-maintenance-form-row">
-                <div>
-                  <label className="cs-field-label" htmlFor="maintenance-date">
-                    Dată blocată
-                  </label>
-                  <input
-                    className="cs-input"
-                    id="maintenance-date"
-                    min={localToday()}
-                    onChange={(e) => setBlockDate(e.target.value)}
-                    required
-                    type="date"
-                    value={blockDate}
-                  />
-                </div>
-                <div>
-                  <label className="cs-field-label" htmlFor="maintenance-reason">
-                    Motiv (opțional)
-                  </label>
-                  <input
-                    className="cs-input"
-                    id="maintenance-reason"
-                    onChange={(e) => setBlockReason(e.target.value)}
-                    placeholder="ex: Mentenanță suprafață"
-                    type="text"
-                    value={blockReason}
-                  />
-                </div>
+            <form
+              onSubmit={handleAddMaintenanceBlock}
+              style={{ display: "grid", gap: "10px", marginTop: "14px" }}
+            >
+              <div>
+                <label className="cs-field-label" htmlFor="maintenance-date">
+                  Dată blocaj *
+                </label>
+                <input
+                  className="cs-input"
+                  id="maintenance-date"
+                  min={localToday()}
+                  onChange={(e) => setBlockDate(e.target.value)}
+                  required
+                  type="date"
+                  value={blockDate}
+                />
+              </div>
+
+              <div>
+                <label className="cs-field-label" htmlFor="maintenance-reason">
+                  Motiv (opțional)
+                </label>
+                <input
+                  className="cs-input"
+                  id="maintenance-reason"
+                  onChange={(e) => setBlockReason(e.target.value)}
+                  placeholder="ex. Mentenanță suprafață"
+                  type="text"
+                  value={blockReason}
+                />
               </div>
 
               {blockError && (
-                <p className="cs-form-error" role="alert">
+                <p className="cs-error cs-action-error" role="alert">
                   {blockError}
                 </p>
               )}
@@ -490,7 +839,7 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
               )}
 
               <button
-                className="cs-button cs-button-primary cs-full-width"
+                className="cs-button cs-button-small cs-button-primary"
                 disabled={isSavingBlock}
                 type="submit"
               >
@@ -498,32 +847,32 @@ export function FacilitiesPage({ currentUser, onSignOut }) {
               </button>
             </form>
 
-            <div className="cs-maintenance-list-wrap">
-              <h3 className="cs-section-heading" style={{ marginBottom: "10px" }}>
-                Date blocate programate
+            <div style={{ marginTop: "18px" }}>
+              <h3 className="cs-section-heading" style={{ marginBottom: "8px" }}>
+                Zile blocate
               </h3>
               {isLoadingBlocks ? (
-                <p className="cs-message">Se încarcă blocajele...</p>
+                <p className="cs-page-subtitle">Se încarcă blocajele...</p>
               ) : maintenanceBlocks.length === 0 ? (
-                <p className="cs-empty-state" style={{ paddingLeft: 0 }}>
-                  Nu există date blocate pentru acest teren.
+                <p className="cs-page-subtitle">
+                  Nu există blocaje de mentenanță pentru acest teren.
                 </p>
               ) : (
                 <ul className="cs-maintenance-list">
                   {maintenanceBlocks.map((block) => (
                     <li className="cs-maintenance-item" key={block.BlocajID}>
                       <div>
-                        <strong>{String(block.DataBlocaj).slice(0, 10)}</strong>
-                        <span>{block.Motiv || "Mentenanță suprafață"}</span>
+                        <strong>{extractDateStr(block.DataBlocaj)}</strong>
+                        <p className="cs-page-subtitle" style={{ marginTop: "2px" }}>
+                          {block.Motiv || "Mentenanță suprafață"}
+                        </p>
                       </div>
                       <button
                         className="cs-button cs-button-small cs-button-danger"
-                        onClick={() =>
-                          handleRemoveMaintenanceBlock(block.BlocajID)
-                        }
+                        onClick={() => handleRemoveMaintenanceBlock(block.BlocajID)}
                         type="button"
                       >
-                        Deblochează
+                        Elimină
                       </button>
                     </li>
                   ))}

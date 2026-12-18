@@ -1511,3 +1511,204 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+/* Facility images, placeholders & max hours badge */
+.cs-facility-image {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cs-facility-img,
+.cs-facility-thumbnail-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cs-facility-thumbnail {
+    overflow: hidden;
+}
+
+.cs-facility-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    background: linear-gradient(135deg, #eef2ff 0%, #e2e8f0 100%);
+    color: #475569;
+}
+
+.cs-facility-placeholder-icon {
+    font-size: 28px;
+    line-height: 1;
+}
+
+.cs-facility-placeholder-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+
+.cs-facility-badges-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.cs-facility-limit-badge {
+    display: inline-flex;
+    min-height: 23px;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+/* TerenForm & Quick Image Modal upload controls */
+.cs-image-upload-section {
+    margin-top: 8px;
+    padding-top: 16px;
+    border-top: 1px solid #eef2f6;
+}
+
+.cs-image-upload-grid {
+    display: grid;
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+
+.cs-image-preview {
+    width: 180px;
+    height: 120px;
+    border-radius: 10px;
+    border: 1px dashed #cbd5e1;
+    background: #f8fafc;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+}
+
+.cs-image-preview-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cs-image-preview-empty {
+    padding: 8px;
+    font-size: 12px;
+    color: #94a3b8;
+}
+
+.cs-image-upload-fields {
+    display: grid;
+    gap: 10px;
+}
+
+.cs-file-input {
+    padding: 6px 10px;
+    height: auto;
+}
+
+.cs-image-file-note {
+    margin: 4px 0 0;
+    font-size: 11px;
+    color: #475569;
+}
+
+/* Booking multi-slot & custom interval selector */
+.cs-booking-controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.cs-booking-helper-text {
+    margin: 0 0 12px;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.cs-custom-interval-panel {
+    margin-bottom: 14px;
+    padding: 14px;
+    border: 1px solid #dbeafe;
+    border-radius: 12px;
+    background: #f8fbff;
+}
+
+.cs-custom-interval-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.cs-custom-interval-hint {
+    margin: 10px 0 0;
+    font-size: 11px;
+    color: #64748b;
+}
+
+.cs-slot-hint {
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border: 1px solid #fde68a;
+    border-radius: 10px;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* Maintenance list items inside modal */
+.cs-maintenance-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.cs-maintenance-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #f8fafc;
+}
+
+@media (max-width: 640px) {
+    .cs-image-upload-grid,
+    .cs-custom-interval-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .cs-image-preview {
+        width: 100%;
+    }
+}
